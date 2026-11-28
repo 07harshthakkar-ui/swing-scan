@@ -1,4 +1,5 @@
-# Daily swing scan (paper trading) - rules v1.0
+# Daily swing scan (PAPER TRADING) - rules v2.0: Nifty 500 + V3
+import io
 import os
 import datetime as dt
 import numpy as np
@@ -9,16 +10,12 @@ TOKEN = os.environ.get("TG_TOKEN", "")
 CHAT = os.environ.get("TG_CHAT", "")
 LOG = os.environ.get("LOG_PATH", "signals_log.csv")
 ALLOW_STALE = os.environ.get("ALLOW_STALE") == "1"
+MANUAL = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+RS_MIN = float(os.environ.get("RS_MIN", "0.10"))   # stock 3 mahine me index se 10% zyada chala ho
 
 ATR_STOP, RR, HOLD, COST = 1.5, 2.0, 7, 0.30
-
-TICKERS = """RELIANCE TCS HDFCBANK ICICIBANK INFY BHARTIARTL ITC SBIN LT KOTAKBANK AXISBANK
-HINDUNILVR BAJFINANCE MARUTI SUNPHARMA M&M NTPC POWERGRID ULTRACEMCO TITAN ASIANPAINT HCLTECH
-WIPRO TECHM TATASTEEL JSWSTEEL ONGC COALINDIA NESTLEIND BAJAJFINSV ADANIENT ADANIPORTS GRASIM
-CIPLA DRREDDY EICHERMOT HEROMOTOCO BRITANNIA APOLLOHOSP HINDALCO BPCL INDUSINDBK SBILIFE
-HDFCLIFE TATACONSUM DIVISLAB BAJAJ-AUTO SHRIRAMFIN TRENT BEL HAL DLF PIDILITIND DABUR
-GODREJCP HAVELLS SIEMENS AMBUJACEM BANKBARODA PNB CANBK IOC GAIL VEDL TVSMOTOR MUTHOOTFIN
-CHOLAFIN LUPIN AUROPHARMA INDIGO JIOFIN LICI""".split()
+MIN_TURNOVER = 1e8        # roz ka traded value kam se kam Rs 10 crore
+MAX_SHOW = 8
 
 
 def tg(msg):
@@ -28,24 +25,64 @@ def tg(msg):
         return
     try:
         r = requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-                          data={"chat_id": CHAT, "text": msg}, timeout=30)
+                          data={"chat_id": CHAT, "text": msg[:4000]}, timeout=30)
         print("telegram status:", r.status_code)
     except Exception as e:
         print("telegram error:", type(e).__name__)
 
 
-def get(sym):
+def load_universe():
+    url = "https://archives.nseindia.com/content/indices/ind_nifty500list.csv"
+    df = None
+    try:
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+        r.raise_for_status()
+        df = pd.read_csv(io.StringIO(r.text))
+    except Exception:
+        if os.path.exists("nifty500.csv"):
+            df = pd.read_csv("nifty500.csv")
+    if df is None:
+        return None
+    return df["Symbol"].astype(str).str.strip().tolist()
+
+
+def clean(d):
+    if isinstance(d.columns, pd.MultiIndex):
+        d.columns = d.columns.get_level_values(0)
+    return d[["Open", "High", "Low", "Close", "Volume"]].dropna()
+
+
+def get_index(sym):
     import yfinance as yf
     try:
-        df = yf.download(sym, period="2y", auto_adjust=True, progress=False)
+        d = yf.download(sym, period="2y", auto_adjust=True, progress=False)
     except Exception:
         return None
-    if df is None or df.empty:
+    if d is None or d.empty:
         return None
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = df.columns.get_level_values(0)
-    df = df[["Open", "High", "Low", "Close", "Volume"]].dropna()
-    return df if len(df) > 120 else None
+    return clean(d)
+
+
+def download_all(tickers):
+    import yfinance as yf
+    out = {}
+    for i in range(0, len(tickers), 40):
+        names = tickers[i:i + 40]
+        chunk = [t + ".NS" for t in names]
+        try:
+            raw = yf.download(chunk, period="2y", auto_adjust=True, progress=False,
+                              group_by="ticker", threads=True)
+        except Exception:
+            continue
+        for t, full in zip(names, chunk):
+            try:
+                d = raw[full] if isinstance(raw.columns, pd.MultiIndex) else raw
+                d = clean(d.copy())
+            except Exception:
+                continue
+            if len(d) > 120:
+                out[t] = d
+    return out
 
 
 def add_ind(df):
@@ -57,22 +94,24 @@ def add_ind(df):
     up = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
     dn = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
     df["rsi"] = 100 - 100 / (1 + up / dn)
-    tr = pd.concat([df["High"] - df["Low"],
-                    (df["High"] - c.shift()).abs(),
+    tr = pd.concat([df["High"] - df["Low"], (df["High"] - c.shift()).abs(),
                     (df["Low"] - c.shift()).abs()], axis=1).max(axis=1)
     df["atr"] = tr.ewm(alpha=1 / 14, adjust=False).mean()
     df["volavg"] = df["Volume"].rolling(20).mean()
+    df["turn"] = (c * df["Volume"]).rolling(20).median()
+    df["ret63"] = c.pct_change(63)
     return df
 
 
-def signals_rs(df, mkt_ok, n63):
+def signals_v3(df, mkt_ok, brs):
     s = (df["Close"] > df["ema50"]) & (df["ema50"] > df["ema50"].shift(5))
     s &= (df["Low"] <= df["ema20"] * 1.01) & (df["Close"] > df["ema20"])
     s &= df["rsi"].between(40, 55)
     s &= df["Volume"] > df["volavg"]
     s &= df["Close"] > df["Open"]
     s &= mkt_ok.reindex(df.index).fillna(False)
-    s &= (df["Close"].pct_change(63) > n63.reindex(df.index)).fillna(False)
+    s &= ((df["ret63"] - brs.reindex(df.index)) > RS_MIN).fillna(False)
+    s &= (df["turn"] > MIN_TURNOVER).fillna(False)
     return s.fillna(False)
 
 
@@ -109,35 +148,47 @@ def evaluate(df, sdate, atr):
 
 
 def main():
-    today = (dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)).date()
-    nifty = get("^NSEI")
-    if nifty is None:
-        tg("Data nahi mila (Nifty). Kal phir koshish hogi, ya GitHub me 'Run workflow' dabao.")
+    now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
+    today = now.date()
+    incomplete_today = now.time() < dt.time(15, 45)
+
+    def trim(df):
+        return df[df.index.date < today] if incomplete_today else df
+
+    tickers = load_universe()
+    if not tickers:
+        tg("Nifty 500 ki list nahi mili. GitHub repository me nifty500.csv naam ki file upload karo "
+           "(NSE ki ind_nifty500list.csv), ya Claude se poochho.")
         return
-    nifty = add_ind(nifty)
-    last = nifty.index[-1]
-    if last.date() < today and not ALLOW_STALE:
+    bname = "Nifty 500"
+    bench = get_index("^CRSLDX")
+    if bench is None:
+        bench, bname = get_index("^NSEI"), "Nifty 50"
+    if bench is None:
+        tg("Index ka data nahi mila. Kal phir koshish hogi, ya GitHub me 'Run workflow' dabao.")
+        return
+    bench = add_ind(trim(bench))
+    last = bench.index[-1]
+    if last.date() < today and not (MANUAL or ALLOW_STALE):
         tg(f"{today:%d %b}: market band tha ya data abhi nahi aaya. Naya scan nahi hua. "
            f"Last data: {last:%d %b}.")
         return
-    mkt_ok = nifty["Close"] > nifty["ema50"]
-    n63 = nifty["Close"].pct_change(63)
-    data = {}
-    for t in TICKERS:
-        d = get(t + ".NS")
-        if d is not None:
-            data[t] = add_ind(d)
-    if len(data) < 50:
-        tg("Kaafi stocks ka data nahi aaya. Kal phir koshish hogi.")
+    mkt_ok = bench["Close"] > bench["ema50"]
+    brs = bench["ret63"]
+
+    raw = download_all(tickers)
+    data = {s: add_ind(trim(d)) for s, d in raw.items()}
+    if len(data) < int(len(tickers) * 0.7):
+        tg(f"Kaafi stocks ka data nahi aaya ({len(data)}/{len(tickers)}). Kal phir koshish hogi.")
         return
 
     new = []
     for s, d in data.items():
-        if d.index[-1] != last:
+        if len(d) == 0 or d.index[-1] != last:
             continue
-        if signals_rs(d, mkt_ok, n63).iloc[-1]:
-            rs = d["Close"].pct_change(63).iloc[-1] - n63.reindex(d.index).iloc[-1]
-            new.append(dict(sym=s, close=float(d["Close"].iloc[-1]), atr=float(d["atr"].iloc[-1]), rs=float(rs)))
+        if signals_v3(d, mkt_ok, brs).iloc[-1]:
+            rs = float(d["ret63"].iloc[-1] - brs.reindex(d.index).iloc[-1])
+            new.append(dict(sym=s, close=float(d["Close"].iloc[-1]), atr=float(d["atr"].iloc[-1]), rs=rs))
     new.sort(key=lambda x: -x["rs"])
 
     cols = ["date", "sym", "close", "atr"]
@@ -171,20 +222,21 @@ def main():
         else:
             opens.append((row["sym"], res))
 
-    lines = [f"Swing Scan {last:%d %b %Y} (PAPER TRADING)"]
-    mk = bool(mkt_ok.iloc[-1])
-    lines.append("Nifty 50 EMA ke upar - theek" if mk else "Nifty 50 EMA ke neeche - naya trade nahi")
+    lines = [f"Swing Scan {last:%d %b %Y} (PAPER TRADING, {bname}, rules v2)"]
+    lines.append("Market (index) 50 EMA ke upar - theek" if bool(mkt_ok.iloc[-1])
+                 else "Market (index) 50 EMA ke neeche - naya trade nahi")
     lines.append("")
     if new:
-        lines.append("NAYE TRADE (kal subah market open par):")
-        for i, x in enumerate(new, 1):
+        lines.append("NAYE TRADE (agle market din ke open par). Sabse mazboot pehle, 3-5 se zyada mat lo:")
+        exit_by = last + pd.offsets.BDay(HOLD)
+        for i, x in enumerate(new[:MAX_SHOW], 1):
             risk = ATR_STOP * x["atr"]
-            exit_by = last + pd.offsets.BDay(HOLD)
-            lines.append(f"{i}) {x['sym']}  aaj ka close Rs {x['close']:.2f}")
+            lines.append(f"{i}) {x['sym']}  close Rs {x['close']:.2f}  (3 mahine me index se {x['rs'] * 100:+.0f}%)")
             lines.append(f"   Stop: entry se Rs {risk:.2f} neeche (~Rs {x['close'] - risk:.2f})")
             lines.append(f"   Target: entry se Rs {RR * risk:.2f} upar (~Rs {x['close'] + RR * risk:.2f})")
             lines.append(f"   Risk:Reward 1:{RR:.0f} | Aakhri din lagbhag {exit_by:%d %b}")
-        lines.append("Ek saath 3-5 se zyada trade mat lo.")
+        if len(new) > MAX_SHOW:
+            lines.append(f"(aur {len(new) - MAX_SHOW} signal, kam mazboot, chhode gaye)")
     else:
         lines.append("Aaj koi naya trade nahi.")
     if exits:
@@ -204,7 +256,7 @@ def main():
         w = sum(1 for r in rs_list if r > 0) / len(rs_list) * 100
         lines.append(f"SCOREBOARD: {len(rs_list)} trade poore, win {w:.0f}%, average {np.mean(rs_list):+.2f}R, "
                      f"total {np.sum(rs_list):+.1f}R")
-        lines.append("(Kam se kam 30 trade ke baad hi kuch kaha ja sakta hai.)")
+        lines.append("(Kam se kam 100 trade ke baad hi kuch kaha ja sakta hai.)")
     else:
         lines.append("SCOREBOARD: abhi koi paper trade poora nahi hua.")
     lines.append("")
