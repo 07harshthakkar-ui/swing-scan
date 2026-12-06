@@ -11,11 +11,14 @@ CHAT = os.environ.get("TG_CHAT", "")
 LOG = os.environ.get("LOG_PATH", "signals_log.csv")
 ALLOW_STALE = os.environ.get("ALLOW_STALE") == "1"
 MANUAL = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-RS_MIN = float(os.environ.get("RS_MIN", "0.10"))   # stock 3 mahine me index se 10% zyada chala ho
+RS_MIN = float(os.environ.get("RS_MIN", "0.10"))
 
 ATR_STOP, RR, HOLD, COST = 1.5, 2.0, 7, 0.30
-MIN_TURNOVER = 1e8        # roz ka traded value kam se kam Rs 10 crore
+MIN_TURNOVER = 1e8
 MAX_SHOW = 8
+CAPITAL = float(os.environ.get("CAPITAL") or 50000)
+RISK_PCT = 0.01
+WIN_HINT = 46
 
 
 def tg(msg):
@@ -229,45 +232,21 @@ def main():
                  else "Market (index) 50 EMA ke neeche - naya trade nahi")
     lines.append("")
     if new:
-        lines.append("NAYE TRADE (agle market din ke open par). Sabse mazboot pehle, 3-5 se zyada mat lo:")
+        lines.append("NAYE TRADE (kal market khulte hi). Sabse mazboot pehle, 3 se zyada mat lo:")
         exit_by = last + pd.offsets.BDay(HOLD)
         for i, x in enumerate(new[:MAX_SHOW], 1):
             risk = ATR_STOP * x["atr"]
-            lines.append(f"{i}) {x['sym']}  close Rs {x['close']:.2f}  (3 mahine me index se {x['rs'] * 100:+.0f}%)")
-            lines.append(f"   Stop: entry se Rs {risk:.2f} neeche (~Rs {x['close'] - risk:.2f})")
-            lines.append(f"   Target: entry se Rs {RR * risk:.2f} upar (~Rs {x['close'] + RR * risk:.2f})")
-            lines.append(f"   Risk:Reward 1:{RR:.0f} | Aakhri din lagbhag {exit_by:%d %b}")
-        if len(new) > MAX_SHOW:
-            lines.append(f"(aur {len(new) - MAX_SHOW} signal, kam mazboot, chhode gaye)")
-    else:
-        lines.append("Aaj koi naya trade nahi.")
-    if exits:
-        lines.append("")
-        lines.append("AAJ EXIT (paper):")
-        names = {"stop": "stop loss laga", "target": "target mila", "time": "7 din poore"}
-        for sym, r in exits:
-            lines.append(f"- {sym}: {names[r['why']]} | entry Rs {r['entry']:.2f} -> exit Rs {r['exit_px']:.2f} "
-                         f"({r['ret']:+.1f}% costs ke baad, {r['R']:+.2f}R)")
-    if opens:
-        lines.append("")
-        lines.append(f"CHAL RAHE TRADE (aaj {last:%d %b} ke close ke saath):")
-        for sym, r in opens:
-            lines.append(f"- {sym}: entry Rs {r['entry']:.2f} | aaj ka close Rs {r['close']:.2f} "
-                         f"({r['ret']:+.1f}%, {r['R_now']:+.2f}R)")
-            lines.append(f"   stop Rs {r['stop']:.2f} | target Rs {r['target']:.2f} | "
-                         f"din {r['day']}/{HOLD} | aakhri din ~{r['exit_by']:%d %b}")
-    lines.append("")
-    if rs_list:
-        w = sum(1 for r in rs_list if r > 0) / len(rs_list) * 100
-        lines.append(f"SCOREBOARD: {len(rs_list)} trade poore, win {w:.0f}%, average {np.mean(rs_list):+.2f}R, "
-                     f"total {np.sum(rs_list):+.1f}R")
-        lines.append("(Kam se kam 100 trade ke baad hi kuch kaha ja sakta hai.)")
-    else:
-        lines.append("SCOREBOARD: abhi koi paper trade poora nahi hua.")
-    lines.append("")
-    lines.append("Sirf paper trading. Results ya buri news ho to skip karo. Financial advice nahi.")
-    tg("\n".join(lines))
-
-
-if __name__ == "__main__":
-    main()
+            c = x["close"]
+            qty = int(min(CAPITAL * RISK_PCT // risk, CAPITAL / 3 // c))
+            lines.append("")
+            lines.append(f"{i}) {x['sym']}")
+            lines.append(f"- Entry: kal open par kharido (~Rs {c:.2f}). Open Rs {c * 1.01:.2f} se upar ho to SKIP")
+            lines.append(f"- Stop loss: ~Rs {c - risk:.2f}")
+            lines.append(f"- Target: ~Rs {c + RR * risk:.2f}")
+            if qty >= 1:
+                lines.append(f"- Kitna: {qty} share (~Rs {qty * c:,.0f}), haar par ~Rs {qty * risk:,.0f} nuksaan, jeet par ~Rs {qty * RR * risk:,.0f} faayda")
+            else:
+                lines.append("- Kitna: is paper account me 1 share bhi bahut mehnga, skip")
+            lines.append(f"- Exit: stop ya target lage to wahi, warna {exit_by:%d %b} ke close par bech do")
+            lines.append(f"- Jeet ka chance: ~{WIN_HINT}% (backtest). Pakka nahi, 100 me ~{WIN_HINT} jeetenge")
+        if len(new
