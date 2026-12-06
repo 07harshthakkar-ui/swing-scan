@@ -132,7 +132,8 @@ def evaluate(df, sdate, atr):
 
     def closed(k, px, why):
         r = (px - e) / risk - (COST / 100 * e) / risk
-        return dict(status="closed", exit_date=idx[k], why=why, R=r, entry=e)
+        return dict(status="closed", exit_date=idx[k], why=why, R=r, entry=e, exit_px=px,
+                    ret=(px - e) / e * 100 - COST)
 
     for k in range(pos + 1, min(last, n - 1) + 1):
         if o[k] <= stop:
@@ -144,7 +145,8 @@ def evaluate(df, sdate, atr):
     if last <= n - 1:
         return closed(last, c[last], "time")
     exit_by = idx[-1] + pd.offsets.BDay(last - (n - 1))
-    return dict(status="open", entry=e, stop=stop, target=tgt, day=n - 1 - pos, exit_by=exit_by)
+    return dict(status="open", entry=e, stop=stop, target=tgt, day=n - 1 - pos, exit_by=exit_by,
+                close=c[n - 1], ret=(c[n - 1] - e) / e * 100, R_now=(c[n - 1] - e) / risk)
 
 
 def main():
@@ -244,13 +246,16 @@ def main():
         lines.append("AAJ EXIT (paper):")
         names = {"stop": "stop loss laga", "target": "target mila", "time": "7 din poore"}
         for sym, r in exits:
-            lines.append(f"- {sym}: {names[r['why']]}, result {r['R']:+.2f}R")
+            lines.append(f"- {sym}: {names[r['why']]} | entry Rs {r['entry']:.2f} -> exit Rs {r['exit_px']:.2f} "
+                         f"({r['ret']:+.1f}% costs ke baad, {r['R']:+.2f}R)")
     if opens:
         lines.append("")
-        lines.append("CHAL RAHE TRADE:")
+        lines.append(f"CHAL RAHE TRADE (aaj {last:%d %b} ke close ke saath):")
         for sym, r in opens:
-            lines.append(f"- {sym}: entry Rs {r['entry']:.2f}, stop Rs {r['stop']:.2f}, "
-                         f"target Rs {r['target']:.2f}, din {r['day']}/{HOLD}, aakhri din ~{r['exit_by']:%d %b}")
+            lines.append(f"- {sym}: entry Rs {r['entry']:.2f} | aaj ka close Rs {r['close']:.2f} "
+                         f"({r['ret']:+.1f}%, {r['R_now']:+.2f}R)")
+            lines.append(f"   stop Rs {r['stop']:.2f} | target Rs {r['target']:.2f} | "
+                         f"din {r['day']}/{HOLD} | aakhri din ~{r['exit_by']:%d %b}")
     lines.append("")
     if rs_list:
         w = sum(1 for r in rs_list if r > 0) / len(rs_list) * 100
