@@ -11,14 +11,14 @@ TOKEN = os.environ.get("TG_TOKEN", "")
 CHAT = os.environ.get("TG_CHAT", "")
 LOG = os.environ.get("OPT_LOG_PATH", "options_log.csv")
 
-STOP_ATR = float(os.environ.get("STOP_ATR") or 0.30)     # stop = 0.30 x daily ATR (index points)
-RR = float(os.environ.get("OPT_RR") or 2.0)               # target = 2 x stop
-DELTA = 0.5                                                # ATM option ka andaza
-COST_RS = float(os.environ.get("OPT_COST_RS") or 80)      # ek trade ke charges ka rough andaza (Rs)
+STOP_ATR = float(os.environ.get("STOP_ATR") or 0.30)
+RR = float(os.environ.get("OPT_RR") or 2.0)
+DELTA = 0.5
+COST_RS = float(os.environ.get("OPT_COST_RS") or 80)
 LOTS = {"NIFTY": int(os.environ.get("LOT_NIFTY") or 75),
         "BANKNIFTY": int(os.environ.get("LOT_BANKNIFTY") or 30)}
 SYMS = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK"}
-ENTRY_CUTOFF = dt.time(14, 30)    # iske baad naya entry nahi
+ENTRY_CUTOFF = dt.time(14, 30)
 
 COLS = ["plan_date", "trade_date", "index", "side", "trigger", "stop_pts", "target_pts", "status",
         "entered", "entry", "exit", "why", "pts", "R", "rs_net"]
@@ -103,7 +103,6 @@ def make_plan(d, name, last_date, trade_date):
 
 
 def simulate_day(bars, side, trigger, s, t):
-    """bars: us din ke 5-minute candle. Entry trigger toote tab, 2:30 tak. Stop pehle maana jata hai agar dono ek candle me ho."""
     bars = bars.sort_index()
     entry, i = None, None
     for k in range(len(bars)):
@@ -157,6 +156,27 @@ def simulate_day(bars, side, trigger, s, t):
 
 def money(pts, name):
     return pts * DELTA * LOTS[name] - COST_RS
+
+
+STEP = {"NIFTY": 50, "BANKNIFTY": 100}
+
+
+def expiry_date(name, trade_date):
+    t = pd.Timestamp(trade_date)
+    if name == "NIFTY":
+        e = t + pd.Timedelta(days=(1 - t.weekday()) % 7)
+        return e if e > t else e + pd.Timedelta(days=7)
+    for k in range(0, 3):
+        m = (t.replace(day=1) + pd.DateOffset(months=k))
+        last = m + pd.offsets.MonthEnd(0)
+        e = last - pd.Timedelta(days=(last.weekday() - 1) % 7)
+        if e > t:
+            return e
+
+
+def contract(name, trigger, side, trade_date):
+    strike = int(round(trigger / STEP[name]) * STEP[name])
+    return f"{name} {expiry_date(name, trade_date):%d %b} {strike} {side}".upper()
 
 
 def fmt_rs(x):
@@ -228,49 +248,50 @@ def main():
     log[COLS].to_csv(LOG, index=False)
 
     # 3) message
-    L = [f"OPTION PAPER SCAN {last:%d %b %Y} (index, same-day, PAPER)"]
-    L.append("")
+    L = [f"OPTION PAPER {last:%d %b}"]
     if results:
-        L.append("PICHHLE PLAN KA RESULT:")
+        L.append("")
+        L.append("PICHHLA RESULT:")
         for r in results:
             if int(r["entered"]) == 1:
-                L.append(f"- {r['index']} {r['side']}: entry {float(r['entry']):,.1f} -> exit {float(r['exit']):,.1f} "
-                         f"({r['why']}) | {float(r['pts']):+.1f} pts, ~{fmt_rs(float(r['rs_net']))} costs ke baad, "
-                         f"{float(r['R']):+.2f}R")
+                L.append(f"- {r['index']} {r['side']}: {float(r['entry']):,.1f} -> {float(r['exit']):,.1f} ({r['why']})")
+                L.append(f"   {float(r['pts']):+.1f} pts | {fmt_rs(float(r['rs_net']))} | {float(r['R']):+.2f}R")
             else:
-                L.append(f"- {r['index']}: {r['why']}, koi trade nahi")
-        L.append("")
-    L.append(f"AGLE DIN KA PLAN ({pd.Timestamp(trade_date):%d %b}):")
+                L.append(f"- {r['index']}: {r['why']}, trade nahi")
+    L.append("")
+    L.append(f"PLAN {pd.Timestamp(trade_date):%d %b}:")
     for p in plans:
         name = p["index"]
+        L.append("")
         if p["side"] == "NONE":
             L.append(f"{name}: koi trade nahi ({p['why']})")
             continue
         s, t = float(p["stop_pts"]), float(p["target_pts"])
+        tr = float(p["trigger"])
         ce = p["side"] == "CE"
         lot = LOTS[name]
-        L.append(f"{name}: {'CE (call)' if ce else 'PE (put)'} side, trend {'upar' if ce else 'neeche'} ka")
-        L.append(f"   Entry: {name} {float(p['trigger']):,.1f} ke {'upar jate' if ce else 'neeche jate'} hi "
-                 f"(pichhle din ka {'high' if ce else 'low'}), sirf 2:30 baje tak")
-        L.append(f"   Stop: entry se {s:.1f} pts {'neeche' if ce else 'upar'} | "
-                 f"Target: entry se {t:.1f} pts {'upar' if ce else 'neeche'} | Time exit: 3:15")
-        L.append(f"   Andaza: stop par ~Rs {s * DELTA * lot + COST_RS:,.0f} nuksaan, target par ~Rs {t * DELTA * lot - COST_RS:,.0f} "
-                 f"faayda (1 lot, delta 0.5, lot size {lot} maana)")
+        sg = 1 if ce else -1
+        L.append(f"{name} - {'CALL (CE)' if ce else 'PUT (PE)'}")
+        L.append(f"- KHARIDO: {contract(name, tr, p['side'], p['trade_date'])} (1 lot, {lot} qty)")
+        L.append(f"- Kab: {name} index {tr:,.1f} ke {'upar' if ce else 'neeche'} jate hi")
+        L.append(f"- Stop: ~{tr - sg * s:,.1f} ({s:.0f} pts)")
+        L.append(f"- Target: ~{tr + sg * t:,.1f} ({t:.0f} pts)")
+        L.append(f"- Nuksaan ~Rs {s * DELTA * lot + COST_RS:,.0f} | Faayda ~Rs {t * DELTA * lot - COST_RS:,.0f}")
     L.append("")
+    L.append("Entry 2:30 tak, nahi laga to chhodo. Exit 3:15 tak.")
     done = log[(log["status"] == "done") & (pd.to_numeric(log["entered"], errors="coerce") == 1)].copy()
     skipped = int(((log["status"] == "done") & (pd.to_numeric(log["entered"], errors="coerce") == 0)
                    & (log["side"] != "NONE")).sum())
     if len(done):
         rn = pd.to_numeric(done["rs_net"])
         Rr = pd.to_numeric(done["R"])
-        L.append(f"SCOREBOARD: {len(done)} trade poore, win {(rn > 0).mean() * 100:.0f}%, average {Rr.mean():+.2f}R, "
-                 f"total ~{fmt_rs(float(rn.sum()))} (andaza) | trigger nahi laga: {skipped} din")
-        L.append("(Kam se kam 100 trade ke baad hi kuch kaha ja sakta hai.)")
+        L.append("")
+        L.append(f"SCOREBOARD: {len(done)} trade | win {(rn > 0).mean() * 100:.0f}% | avg {Rr.mean():+.2f}R | "
+                 f"total ~{fmt_rs(float(rn.sum()))} | trigger nahi laga {skipped} din")
+        L.append("(100 trade ke baad hi kuch kaho)")
     else:
-        L.append("SCOREBOARD: abhi koi option paper trade poora nahi hua.")
-    L.append("")
-    L.append("Paper me premium note karne ki zarurat nahi, hisaab index points se hota hai (premium, theta aur spread "
-             "isme nahi hain, asli nateeja alag ho sakta hai). Ye sirf paper trading hai, financial advice nahi.")
+        L.append("SCOREBOARD: abhi koi trade poora nahi hua.")
+    L.append("Paper only. Premium/theta/spread shamil nahi, asli result alag hoga.")
     tg("\n".join(L))
 
 
