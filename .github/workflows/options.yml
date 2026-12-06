@@ -1,1 +1,33 @@
+name: options-paper-scan
 
+on:
+  schedule:
+    - cron: "15 11 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install yfinance pandas numpy requests
+      - name: Option paper scan
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          LOT_NIFTY: ${{ vars.LOT_NIFTY }}
+          LOT_BANKNIFTY: ${{ vars.LOT_BANKNIFTY }}
+        run: python options_scan.py
+      - name: Save log
+        run: |
+          git config user.name "scan-bot"
+          git config user.email "scan-bot@users.noreply.github.com"
+          git add options_log.csv
+          git diff --cached --quiet || (git commit -m "update options log" && git pull --rebase && git push)
