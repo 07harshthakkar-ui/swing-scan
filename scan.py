@@ -249,7 +249,7 @@ def main():
                 lines.append("- Kitna: is paper account me 1 share bhi bahut mehnga, skip")
             lines.append(f"- Exit: stop ya target lage to wahi, warna {exit_by:%d %b} ke close par bech do")
             lines.append(f"- Jeet ka chance: ~{WIN_HINT}% (backtest). Pakka nahi, 100 me ~{WIN_HINT} jeetenge")
-            if len(new) > MAX_SHOW:
+    if len(new) > MAX_SHOW:
             lines.append(f"(aur {len(new) - MAX_SHOW} signal, kam mazboot, chhode gaye)")
     else:
         lines.append("Aaj koi naya trade nahi.")
