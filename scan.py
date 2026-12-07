@@ -150,9 +150,7 @@ def evaluate(df, sdate, atr):
     exit_by = idx[-1] + pd.offsets.BDay(last - (n - 1))
     return dict(status="open", entry=e, stop=stop, target=tgt, day=n - 1 - pos, exit_by=exit_by,
                 close=c[n - 1], ret=(c[n - 1] - e) / e * 100, R_now=(c[n - 1] - e) / risk)
-
-
-def main():
+    def main():
     now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
     today = now.date()
     incomplete_today = now.time() < dt.time(15, 45)
@@ -249,7 +247,7 @@ def main():
                 lines.append("- Kitna: is paper account me 1 share bhi bahut mehnga, skip")
             lines.append(f"- Exit: stop ya target lage to wahi, warna {exit_by:%d %b} ke close par bech do")
             lines.append(f"- Jeet ka chance: ~{WIN_HINT}% (backtest). Pakka nahi, 100 me ~{WIN_HINT} jeetenge")
-    if len(new) > MAX_SHOW:
+        if len(new) > MAX_SHOW:
             lines.append(f"(aur {len(new) - MAX_SHOW} signal, kam mazboot, chhode gaye)")
     else:
         lines.append("Aaj koi naya trade nahi.")
