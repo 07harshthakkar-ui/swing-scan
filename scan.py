@@ -150,12 +150,13 @@ def evaluate(df, sdate, atr):
     exit_by = idx[-1] + pd.offsets.BDay(last - (n - 1))
     return dict(status="open", entry=e, stop=stop, target=tgt, day=n - 1 - pos, exit_by=exit_by,
                 close=c[n - 1], ret=(c[n - 1] - e) / e * 100, R_now=(c[n - 1] - e) / risk)
-    def main():
-    now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
-    today = now.date()
-    incomplete_today = now.time() < dt.time(15, 45)
 
-    def trim(df):
+def main():
+now = dt.datetime.utcnow() + dt.timedelta(hours=5, minutes=30)
+today = now.date()
+incomplete_today = now.time() < dt.time(15, 45)
+
+def trim(df):
         return df[df.index.date < today] if incomplete_today else df
 
     tickers = load_universe()
