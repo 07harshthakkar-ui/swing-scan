@@ -249,4 +249,37 @@ def main():
                 lines.append("- Kitna: is paper account me 1 share bhi bahut mehnga, skip")
             lines.append(f"- Exit: stop ya target lage to wahi, warna {exit_by:%d %b} ke close par bech do")
             lines.append(f"- Jeet ka chance: ~{WIN_HINT}% (backtest). Pakka nahi, 100 me ~{WIN_HINT} jeetenge")
-        if len(new
+                if len(new) > MAX_SHOW:
+            lines.append(f"(aur {len(new) - MAX_SHOW} signal, kam mazboot, chhode gaye)")
+    else:
+        lines.append("Aaj koi naya trade nahi.")
+    if exits:
+        lines.append("")
+        lines.append("AAJ EXIT (paper):")
+        names = {"stop": "stop loss laga", "target": "target mila", "time": "7 din poore"}
+        for sym, r in exits:
+            lines.append(f"- {sym}: {names[r['why']]} | entry Rs {r['entry']:.2f} -> exit Rs {r['exit_px']:.2f} "
+                         f"({r['ret']:+.1f}% costs ke baad, {r['R']:+.2f}R)")
+    if opens:
+        lines.append("")
+        lines.append(f"CHAL RAHE TRADE (aaj {last:%d %b} ke close ke saath):")
+        for sym, r in opens:
+            lines.append(f"- {sym}: entry Rs {r['entry']:.2f} | aaj ka close Rs {r['close']:.2f} "
+                         f"({r['ret']:+.1f}%, {r['R_now']:+.2f}R)")
+            lines.append(f"   stop Rs {r['stop']:.2f} | target Rs {r['target']:.2f} | "
+                         f"din {r['day']}/{HOLD} | aakhri din ~{r['exit_by']:%d %b}")
+    lines.append("")
+    if rs_list:
+        w = sum(1 for r in rs_list if r > 0) / len(rs_list) * 100
+        lines.append(f"SCOREBOARD: {len(rs_list)} trade poore, win {w:.0f}%, average {np.mean(rs_list):+.2f}R, "
+                     f"total {np.sum(rs_list):+.1f}R")
+        lines.append("(Kam se kam 100 trade ke baad hi kuch kaha ja sakta hai.)")
+    else:
+        lines.append("SCOREBOARD: abhi koi paper trade poora nahi hua.")
+    lines.append("")
+    lines.append("Sirf paper trading. Results ya buri news ho to skip karo. Financial advice nahi.")
+    tg("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()
