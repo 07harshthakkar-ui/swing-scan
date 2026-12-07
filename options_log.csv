@@ -1,3 +1,5 @@
 plan_date,trade_date,index,side,trigger,stop_pts,target_pts,status,entered,entry,exit,why,pts,R,rs_net
-2026-12-04,2026-12-07,NIFTY,CE,25802.7,108.0,216.0,pending,,,,,,,
-2026-12-04,2026-12-07,BANKNIFTY,CE,64379.7,344.6,689.2,pending,,,,,,,
+2026-12-04,2026-12-07,NIFTY,CE,25802.7,108.0,216.0,done,0.0,,,trigger nahi laga,,,
+2026-12-04,2026-12-07,BANKNIFTY,CE,64379.7,344.6,689.2,done,0.0,,,trigger nahi laga,,,
+2026-12-07,2026-12-08,NIFTY,CE,25921.2,105.5,211.0,pending,,,,,,,
+2026-12-07,2026-12-08,BANKNIFTY,CE,64277.0,332.3,664.6,pending,,,,,,,
