@@ -5,5 +5,7 @@ plan_date,trade_date,index,side,trigger,stop_pts,target_pts,status,entered,entry
 2026-12-07,2026-12-08,BANKNIFTY,CE,64277.0,332.3,664.6,done,1.0,64277.0,64164.0,time (3:15),-113.0,-0.34,-1775.0
 2026-12-08,2026-12-09,NIFTY,CE,26142.1,103.8,207.6,done,0.0,,,trigger nahi laga,,,
 2026-12-08,2026-12-09,BANKNIFTY,CE,64708.8,321.7,643.4,done,0.0,,,trigger nahi laga,,,
-2026-12-09,2026-12-10,NIFTY,CE,26041.8,100.7,201.4,pending,,,,,,,
-2026-12-09,2026-12-10,BANKNIFTY,CE,64570.8,311.2,622.4,pending,,,,,,,
+2026-12-09,2026-12-10,NIFTY,CE,26041.8,100.7,201.4,done,0.0,,,trigger nahi laga,,,
+2026-12-09,2026-12-10,BANKNIFTY,CE,64570.8,311.2,622.4,done,0.0,,,trigger nahi laga,,,
+2026-12-10,2026-12-11,NIFTY,CE,26008.2,100.0,200.0,pending,,,,,,,
+2026-12-10,2026-12-11,BANKNIFTY,CE,64492.4,303.1,606.2,pending,,,,,,,
