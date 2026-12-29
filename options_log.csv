@@ -29,3 +29,5 @@ plan_date,trade_date,index,side,trigger,stop_pts,target_pts,status,entered,entry
 2026-12-23,2026-12-24,BANKNIFTY,NONE,0.0,0.0,0.0,done,0.0,,,trend saaf nahi,,,
 2026-12-24,2026-12-25,NIFTY,NONE,0.0,0.0,0.0,done,0.0,,,trend saaf nahi,,,
 2026-12-24,2026-12-25,BANKNIFTY,NONE,0.0,0.0,0.0,done,0.0,,,trend saaf nahi,,,
+2026-12-28,2026-12-29,NIFTY,NONE,0.0,0.0,0.0,done,0.0,,,trend saaf nahi,,,
+2026-12-28,2026-12-29,BANKNIFTY,CE,63404.6,286.1,572.2,pending,,,,,,,
